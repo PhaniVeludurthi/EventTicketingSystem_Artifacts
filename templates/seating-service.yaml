@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seating-service
+  namespace: ticketing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: seating-service
+  template:
+    metadata:
+      labels:
+        app: seating-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      initContainers:
+        - name: wait-for-seat-db
+          image: postgres:16
+          command:
+            ['sh', '-c', 'until pg_isready -h seat-db -p 5432 -U scalable; do echo "Waiting for DB..."; sleep 3; done;']
+          env:
+            - name: PGPASSWORD
+              value: "admin123"
+      containers:
+        - name: seating-service
+          image: chetan56881/seating-service:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://seat-db:5432/seatingdb"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "scalable"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: "admin123"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seating-service
+  namespace: ticketing
+spec:
+  selector:
+    app: seating-service
+  ports:
+    - port: 8080
+      targetPort: 8080
+  type: ClusterIP

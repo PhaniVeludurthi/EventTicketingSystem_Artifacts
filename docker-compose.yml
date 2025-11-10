@@ -1,0 +1,210 @@
+services:
+  catalogservice:
+    image: phani1269/catalogservice:latest
+    container_name: catalog-service
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=catalogdb;Database=catalogdb;Username=postgres;Password=postgres
+      - Services__OrderServiceUrl=http://host.docker.internal:5004
+      - Serilog__WriteTo__1__Name=Seq
+      - Serilog__WriteTo__1__Args__serverUrl=http://seq 
+    ports:
+      - "5001:8080"
+    depends_on:
+      catalogdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - ticketing-network
+    restart: on-failure
+
+  catalogdb:
+    image: postgres:16
+    container_name: catalogdb
+    restart: always
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_DB: catalogdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - catalogdb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ticketing-network
+
+  paymentservice:
+    image: phani1269/paymentservice:latest
+    container_name: paymentservice
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_HTTP_PORTS=8080
+      - ConnectionStrings__DefaultConnection=Host=paymentdb;Database=paymentdb;Username=postgres;Password=postgres 
+    ports:
+      - "5003:8080"
+    depends_on:
+      paymentdb:
+        condition: service_healthy 
+    networks:
+      - ticketing-network
+
+  paymentdb:
+    image: postgres:16
+    container_name: paymentdb
+    restart: always
+    ports:
+      - "5437:5432"
+    environment:
+      POSTGRES_DB: paymentdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - paymentdb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ticketing-network
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin_container
+    restart: always
+    ports:
+      - "8885:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@pgadmin.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    volumes:
+      - ticketing-pgadmin-data:/var/lib/pgadmin
+    networks:
+      - ticketing-network
+
+  orderservice.api:
+    image: phani1269/orderservice:latest
+    container_name: order-service
+    ports:
+      - "5004:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=orderdb;Database=orderdb;Username=postgres;Password=postgres
+      - Services__CatalogUrl=http://host.docker.internal:5001
+      - Services__SeatingUrl=http://host.docker.internal:5002
+      - Services__PaymentUrl=http://host.docker.internal:5003
+      - Services__NotificationUrl=http://host.docker.internal:5005
+      - Serilog__WriteTo__1__Name=Seq
+      - Serilog__WriteTo__1__Args__serverUrl=http://seq 
+    depends_on:
+      orderdb:
+        condition: service_healthy
+      seq:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - ticketing-network
+    restart: on-failure
+
+  orderdb:
+    image: postgres:16
+    container_name: orderdb
+    restart: always
+    ports:
+      - "5436:5432"
+    environment:
+      POSTGRES_DB: orderdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - orderdb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ticketing-network      
+
+  db:
+    image: postgres:16
+    container_name: postgres-db
+    environment:
+      POSTGRES_DB: seatsDB
+      POSTGRES_USER: scalable
+      POSTGRES_PASSWORD: admin123
+    ports:
+      - "5432:5432"
+
+  app:
+    image: chetan56881/seating-service:latest
+    container_name: seats-app
+    ports:
+      - "5002:8080"
+    extra_hosts:
+      - "localhost:host-gateway"    
+
+  notification-api:
+    image: phani1269/notificationservice:latest
+    container_name: notification-service
+    ports:
+      - "5005:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - EmailSettings__SmtpHost=mailhog
+      - EmailSettings__SmtpPort=1025
+    depends_on:
+      - mailhog
+    networks:
+      - ticketing-network 
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: mailhog
+    ports:
+      - "1025:1025"  # SMTP server
+      - "8025:8025"  # Web UI
+    networks:
+      - ticketing-network 
+  seq:
+    container_name: seq
+    image: datalust/seq
+    restart: always
+    ports:
+        - 5431:80
+    environment:
+      - ACCEPT_EULA=Y
+      - SEQ_FIRSTRUN_ADMINPASSWORD=QJbYnEltwObAOzNIl/uM/tyM4b6S2PCSS46YRiXQ+U0onPXQ4DtH7JehHfJo2BpXp16qBmBIGYU9X0h35G6drqoviv7C5tgZIosbY4Jwbng7
+    volumes:
+      - ticketing-seq-data:/data
+    networks:
+      - ticketing-network      
+
+networks:
+  ticketing-network:
+    driver: bridge
+    name: ticketing-network
+    
+volumes:
+  catalogdb_data:
+  ticketing-pgadmin-data: 
+  orderdb_data:
+  ticketing-seq-data:
+  paymentdb_data:

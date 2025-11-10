@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: seat-db-secret
+  namespace: ticketing
+type: Opaque
+stringData:
+  POSTGRES_USER: scalable
+  POSTGRES_PASSWORD: admin123
+  POSTGRES_DB: seatingdb
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: seat-db
+  namespace: ticketing
+spec:
+  selector:
+    app: seat-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: seat-db
+  namespace: ticketing
+spec:
+  serviceName: seat-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: seat-db
+  template:
+    metadata:
+      labels:
+        app: seat-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: seat-db-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: seat-db-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: seat-db-secret
+                  key: POSTGRES_DB
+          volumeMounts:
+            - name: postgres-storage
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-storage
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

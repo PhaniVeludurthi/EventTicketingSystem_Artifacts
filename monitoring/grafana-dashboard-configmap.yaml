@@ -1,0 +1,263 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-config
+  namespace: ticketing
+  labels:
+    grafana_dashboard: "1"
+data:
+  ticketing-dashboard.json: |
+    {
+        "id": null,
+        "title": "Ticketing System - Observability Dashboard",
+        "tags": ["ticketing", "observability", "golden-signals"],
+        "timezone": "browser",
+        "schemaVersion": 16,
+        "version": 1,
+        "refresh": "30s",
+        "panels": [
+          {
+            "id": 1,
+            "title": "Orders Total",
+            "type": "stat",
+            "gridPos": {"h": 8, "w": 6, "x": 0, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(orders_total)",
+                "legendFormat": "Total Orders",
+                "refId": "A"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "color": {"mode": "palette-classic"},
+                "unit": "short",
+                "decimals": 0
+              }
+            }
+          },
+          {
+            "id": 2,
+            "title": "Seat Reservations Failed",
+            "type": "stat",
+            "gridPos": {"h": 8, "w": 6, "x": 6, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(seat_reservations_failed)",
+                "legendFormat": "Failed Reservations",
+                "refId": "A"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "color": {"mode": "thresholds"},
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {"value": null, "color": "green"},
+                    {"value": 10, "color": "yellow"},
+                    {"value": 50, "color": "red"}
+                  ]
+                },
+                "unit": "short",
+                "decimals": 0
+              }
+            }
+          },
+          {
+            "id": 3,
+            "title": "Payments Failed Total",
+            "type": "stat",
+            "gridPos": {"h": 8, "w": 6, "x": 12, "y": 0},
+            "targets": [
+              {
+                "expr": "sum(payments_failed_total)",
+                "legendFormat": "Failed Payments",
+                "refId": "A"
+              }
+            ],
+            "fieldConfig": {
+              "defaults": {
+                "color": {"mode": "thresholds"},
+                "thresholds": {
+                  "mode": "absolute",
+                  "steps": [
+                    {"value": null, "color": "green"},
+                    {"value": 5, "color": "yellow"},
+                    {"value": 20, "color": "red"}
+                  ]
+                },
+                "unit": "short",
+                "decimals": 0
+              }
+            }
+          },
+          {
+            "id": 4,
+            "title": "Orders Rate (Traffic)",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+            "targets": [
+              {
+                "expr": "rate(orders_total[5m])",
+                "legendFormat": "{{service}} - Orders/sec",
+                "refId": "A"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Requests/sec"},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          },
+          {
+            "id": 5,
+            "title": "HTTP Request Latency (p50, p95, p99)",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+            "targets": [
+              {
+                "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service))",
+                "legendFormat": "{{service}} - p50",
+                "refId": "A"
+              },
+              {
+                "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service))",
+                "legendFormat": "{{service}} - p95",
+                "refId": "B"
+              },
+              {
+                "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service))",
+                "legendFormat": "{{service}} - p99",
+                "refId": "C"
+              }
+            ],
+            "yaxes": [
+              {"format": "s", "label": "Latency"},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          },
+          {
+            "id": 6,
+            "title": "Error Rate",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) by (service)",
+                "legendFormat": "{{service}} - 5xx Errors",
+                "refId": "A"
+              },
+              {
+                "expr": "sum(rate(http_requests_total{status=~\"4..\"}[5m])) by (service)",
+                "legendFormat": "{{service}} - 4xx Errors",
+                "refId": "B"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Errors/sec"},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          },
+          {
+            "id": 7,
+            "title": "Resource Saturation - CPU",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+            "targets": [
+              {
+                "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"ticketing\"}[5m])) by (pod)",
+                "legendFormat": "{{pod}}",
+                "refId": "A"
+              }
+            ],
+            "yaxes": [
+              {"format": "percentunit", "label": "CPU Usage", "max": 1},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          },
+          {
+            "id": 8,
+            "title": "Resource Saturation - Memory",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+            "targets": [
+              {
+                "expr": "sum(container_memory_working_set_bytes{namespace=\"ticketing\"}) by (pod) / sum(container_spec_memory_limit_bytes{namespace=\"ticketing\"}) by (pod)",
+                "legendFormat": "{{pod}}",
+                "refId": "A"
+              }
+            ],
+            "yaxes": [
+              {"format": "percentunit", "label": "Memory Usage", "max": 1},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          },
+          {
+            "id": 9,
+            "title": "Orders Total Over Time",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+            "targets": [
+              {
+                "expr": "sum(increase(orders_total[1m])) by (service)",
+                "legendFormat": "{{service}}",
+                "refId": "A"
+              }
+            ],
+            "yaxes": [
+              {"format": "short", "label": "Orders"},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          },
+          {
+            "id": 10,
+            "title": "Failed Operations Breakdown",
+            "type": "piechart",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32},
+            "targets": [
+              {
+                "expr": "sum(seat_reservations_failed) by (service)",
+                "legendFormat": "{{service}} - Seat Reservations",
+                "refId": "A"
+              },
+              {
+                "expr": "sum(payments_failed_total) by (service)",
+                "legendFormat": "{{service}} - Payments",
+                "refId": "B"
+              }
+            ]
+          },
+          {
+            "id": 11,
+            "title": "HTTP Request Rate by Status Code",
+            "type": "graph",
+            "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32},
+            "targets": [
+              {
+                "expr": "sum(rate(http_requests_total[5m])) by (status, service)",
+                "legendFormat": "{{service}} - {{status}}",
+                "refId": "A"
+              }
+            ],
+            "yaxes": [
+              {"format": "reqps", "label": "Requests/sec"},
+              {"format": "short"}
+            ],
+            "xaxis": {"mode": "time", "show": true}
+          }
+        ],
+        "time": {
+          "from": "now-1h",
+          "to": "now"
+        },
+        "timepicker": {
+          "refresh_intervals": ["10s", "30s", "1m", "5m", "15m", "30m", "1h", "2h", "1d"]
+        }
+    }
+
